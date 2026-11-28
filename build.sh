@@ -91,7 +91,7 @@ SRC="src/util.c src/fb.c src/font.c src/input.c src/url.c src/net.c src/tls.c \
      src/js.c src/ui.c src/main.c"
 "$CC" $CFLAGS -D_GNU_SOURCE -DRB_VERSION='"1.0.0"' \
     -Isrc -I"$TP" -I"$TP/quickjs" -I"$TP/mbedtls-3.6.2/include" \
-    $SRC "$QOBJ"/*.o \
+    $SRC "$QOBJ"/quickjs.o "$QOBJ"/libregexp.o "$QOBJ"/libunicode.o "$QOBJ"/cutils.o "$QOBJ"/xsum.o \
     "$TP/mbedtls-3.6.2/library/libmbedtls.a" \
     "$TP/mbedtls-3.6.2/library/libmbedx509.a" \
     "$TP/mbedtls-3.6.2/library/libmbedcrypto.a" \

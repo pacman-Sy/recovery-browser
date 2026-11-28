@@ -37,7 +37,7 @@ $(MBED_LIBS):
 	$(MAKE) -C $(MBED) lib
 
 build/rbrowse: $(APP_OBJ) $(QJS_OBJ) $(MBED_LIBS)
-	$(CC) $(LDFLAGS) -o $@ $(APP_OBJ) $(QJS_OBJ) $(MBED_LIBS) $(LIBS)
+	$(CC) $(LDFLAGS) -o $@ $(APP_OBJ) build/qjs/quickjs.o build/qjs/libregexp.o build/qjs/libunicode.o build/qjs/cutils.o build/qjs/xsum.o $(MBED_LIBS) $(LIBS)
 
 clean:
 	rm -rf build
