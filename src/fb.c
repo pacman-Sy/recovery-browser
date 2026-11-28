@@ -77,9 +77,21 @@ int fb_open(FB *fb) {
     for (int i = 0; led_names[i]; i++) {
         char path[128];
         snprintf(path, sizeof path, "/sys/class/leds/%s/brightness", led_names[i]);
+        /* read max_brightness and set to max */
+        char maxbuf[32] = "255";
+        char maxpath[128];
+        snprintf(maxpath, sizeof maxpath, "/sys/class/leds/%s/max_brightness", led_names[i]);
+        int mfd = open(maxpath, O_RDONLY);
+        if (mfd >= 0) {
+            int n = (int)read(mfd, maxbuf, sizeof maxbuf - 1);
+            if (n > 0) { maxbuf[n] = 0; /* trim newline */ for (int j = 0; maxbuf[j]; j++) if (maxbuf[j] == '\n') maxbuf[j] = 0; }
+            close(mfd);
+        }
+        char valbuf[64];
+        snprintf(valbuf, sizeof valbuf, "%s\n", maxbuf);
         int fd = open(path, O_WRONLY);
         if (fd >= 0) {
-            if (write(fd, "255\n", 4) > 0) logmsg("fb: set leds brightness on %s", led_names[i]);
+            if (write(fd, valbuf, strlen(valbuf)) > 0) logmsg("fb: set leds brightness on %s to %s", led_names[i], maxbuf);
             close(fd);
         }
         snprintf(path, sizeof path, "/sys/class/leds/%s/max_brightness", led_names[i]);
