@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/time.h>
 #include <errno.h>
 #include <poll.h>
 #include <time.h>
