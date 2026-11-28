@@ -23,6 +23,11 @@ int fb_open(FB *fb) {
         close(fd);
         return -1;
     }
+    /* force the visible page to the top of video memory and unblank */
+    vi.xoffset = 0;
+    vi.yoffset = 0;
+    ioctl(fd, FBIOPUT_VSCREENINFO, &vi);
+    ioctl(fd, FBIOBLANK, FB_BLANK_UNBLANK);
     fb->fd = fd;
     fb->w = (int)vi.xres;
     fb->h = (int)vi.yres;
@@ -39,6 +44,12 @@ int fb_open(FB *fb) {
         return -1;
     }
     fb->px = xcalloc((size_t)fb->w * (size_t)fb->h, sizeof(uint32_t));
+    /* best-effort: unblank, disable cursor blink, keep backlight on */
+    int bf = open("/sys/class/graphics/fb0/blank", O_WRONLY);
+    if (bf >= 0) { write(bf, "0\n", 2); close(bf); }
+    int cb = open("/sys/class/graphics/fbcon/cursor_blink", O_WRONLY);
+    if (cb >= 0) { write(cb, "0\n", 2); close(cb); }
+    /* disable fb blanking via VESA powerdown: write 0 to dpms */
     return 0;
 }
 

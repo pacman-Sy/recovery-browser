@@ -21,6 +21,9 @@ static char *g_hist[64];
 static char g_pending[4096];
 static int g_has_pending;
 static int g_running = 1;
+static int g_exit_prompt = 0;
+static int g_exit_yes_x, g_exit_yes_y, g_exit_yes_w, g_exit_yes_h;
+static int g_exit_no_x, g_exit_no_y, g_exit_no_w, g_exit_no_h;
 static char g_assets[512];
 
 void ui_set_assets(const char *dir) {
@@ -321,6 +324,31 @@ static void redraw(void) {
     else snprintf(st, sizeof st, "ready");
     draw_text_clip(8, sy + 2, g_fb.w - 16, st, 12 * g_scale, rgb(90, 90, 90));
 
+    if (g_exit_prompt) {
+        fb_fill(&g_fb, 0, 0, g_fb.w, g_fb.h, 0x88000000);
+        int bw = 260 * g_scale, bh = 140 * g_scale;
+        int bx = (g_fb.w - bw) / 2, by = (g_fb.h - bh) / 2;
+        fb_fill(&g_fb, bx, by, bw, bh, rgb(250, 250, 250));
+        fb_fill(&g_fb, bx, by, bw, 2, rgb(60, 120, 220));
+        int px = 18 * g_scale;
+        const char *msg = "Exit browser?";
+        int tw = font_w(msg, (int)strlen(msg), px, 1);
+        draw_text(bx + (bw - tw) / 2, by + 16 * g_scale, msg, px, rgb(30, 30, 30));
+        int btnw = 90 * g_scale, btnh = 36 * g_scale;
+        int byy = by + bh - btnh - 16 * g_scale;
+        g_exit_yes_x = bx + 24 * g_scale; g_exit_yes_y = byy;
+        g_exit_yes_w = btnw; g_exit_yes_h = btnh;
+        g_exit_no_x = bx + bw - btnw - 24 * g_scale; g_exit_no_y = byy;
+        g_exit_no_w = btnw; g_exit_no_h = btnh;
+        fb_fill(&g_fb, g_exit_yes_x, g_exit_yes_y, g_exit_yes_w, g_exit_yes_h, rgb(200, 60, 60));
+        const char *y = "Yes";
+        int yw = font_w(y, 3, px, 1);
+        draw_text(g_exit_yes_x + (btnw - yw) / 2, g_exit_yes_y + (btnh - font_line_h(px)) / 2, y, px, rgb(255, 255, 255));
+        fb_fill(&g_fb, g_exit_no_x, g_exit_no_y, g_exit_no_w, g_exit_no_h, rgb(220, 220, 225));
+        const char *n = "No";
+        int nw = font_w(n, 2, px, 1);
+        draw_text(g_exit_no_x + (btnw - nw) / 2, g_exit_no_y + (btnh - font_line_h(px)) / 2, n, px, rgb(30, 30, 30));
+    }
     if (g_kb) kb_draw();
     fb_present(&g_fb);
 }
@@ -340,6 +368,14 @@ static void go_fwd(void) {
 }
 
 static void handle_tap(int x, int y) {
+    if (y >= g_fb.h - g_status_h) { g_exit_prompt = 1; redraw(); return; }
+    if (g_exit_prompt) {
+        if (x >= g_exit_yes_x && x < g_exit_yes_x + g_exit_yes_w &&
+            y >= g_exit_yes_y && y < g_exit_yes_y + g_exit_yes_h) { g_running = 0; return; }
+        if (x >= g_exit_no_x && x < g_exit_no_x + g_exit_no_w &&
+            y >= g_exit_no_y && y < g_exit_no_y + g_exit_no_h) { g_exit_prompt = 0; redraw(); return; }
+        return;
+    }
     if (y < g_bar_h) {
         int btn = g_bar_h;
         if (x < btn) { go_back(); return; }
@@ -387,6 +423,7 @@ static void key_char(int key, int shift) {
 static void handle_key(int key, int pressed) {
     if (!pressed) return;
     if (key == 1) { g_running = 0; return; }        /* ESC */
+    if (key == 116 || key == 142 || key == 125) { g_exit_prompt = 1; redraw(); return; }  /* POWER/SLEEP */
     if (key == 14) {                                /* backspace */
         if (g_focus && g_addrlen > 0) { g_addr[--g_addrlen] = 0; redraw(); }
         return;
@@ -425,8 +462,11 @@ int ui_main(const char *start_url) {
     navigate(start_url ? start_url : "https://duckduckgo.com/html/", 1);
 
     int down_x = 0, down_y = 0, moved = 0, drag = 0, start_scroll = 0;
+    long last_present = 0;
     while (g_running) {
         Event ev;
+        long now = (long)time(NULL) * 1000;
+        if (now - last_present > 400) { redraw(); last_present = now; }
         if (g_has_pending) {
             g_has_pending = 0;
             navigate(g_pending, 1);
