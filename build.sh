@@ -95,7 +95,7 @@ SRC="src/util.c src/fb.c src/font.c src/input.c src/url.c src/net.c src/tls.c \
     "$TP/mbedtls-3.6.2/library/libmbedtls.a" \
     "$TP/mbedtls-3.6.2/library/libmbedx509.a" \
     "$TP/mbedtls-3.6.2/library/libmbedcrypto.a" \
-    -lm -lpthread -o "$OUT/rbrowse"
+    -lm -lpthread -latomic -o "$OUT/rbrowse"
 
 echo "built: $OUT/rbrowse"
 file "$OUT/rbrowse"

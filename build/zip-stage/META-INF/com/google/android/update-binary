@@ -1,0 +1,51 @@
+#!/sbin/sh
+# rbrowse recovery launcher
+# Runs inside OrangeFox / TWRP. The zip's update-binary is this shell script;
+# updater-script carries the #MAGISK marker so the recovery skips edify parsing.
+
+OUTFD="$2"
+ZIP="$3"
+
+ui_print() {
+    if [ -n "$OUTFD" ]; then
+        echo "ui_print $1" >&"$OUTFD" 2>/dev/null
+        echo "ui_print" >&"$OUTFD" 2>/dev/null
+    fi
+    echo "$1"
+}
+
+abort() {
+    ui_print "! $1"
+    exit 1
+}
+
+ARCH="$(uname -m)"
+case "$ARCH" in
+    aarch64|arm64)            ABI="arm64-v8a" ;;
+    armv7*|armv8l|arm|armeabi*) ABI="armeabi-v7a" ;;
+    *) abort "unsupported architecture: $ARCH" ;;
+esac
+
+ui_print "rbrowse: $ABI"
+
+DEST=/tmp/rbrowse
+rm -rf "$DEST"
+mkdir -p "$DEST"
+
+if command -v unzip >/dev/null 2>&1; then
+    unzip -o "$ZIP" "assets/*" -d "$DEST" >/dev/null 2>&1 || abort "unzip failed"
+else
+    abort "no unzip in recovery"
+fi
+
+BIN="$DEST/assets/rbrowse/$ABI/rbrowse"
+[ -f "$BIN" ] || abort "binary missing for $ABI"
+chmod 0755 "$BIN"
+chmod 0755 "$DEST/assets/rbrowse" 2>/dev/null
+
+ui_print "starting browser"
+"$BIN" --assets "$DEST/assets/rbrowse" "${RBROWSE_URL:-https://duckduckgo.com/html/}"
+RC=$?
+
+ui_print "rbrowse exited ($RC)"
+exit 0
