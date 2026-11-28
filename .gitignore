@@ -1,0 +1,10 @@
+# build artifacts
+build/
+*.o
+*.a
+third_party/build/
+third_party/mbedtls-3.6.2/library/*.a
+third_party/mbedtls-3.6.2/library/*.o
+third_party/qjs.tar.gz
+third_party/mbedtls.tar.bz2
+third_party/quickjs-*/
