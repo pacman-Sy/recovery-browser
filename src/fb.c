@@ -72,6 +72,33 @@ int fb_open(FB *fb) {
             close(fd);
         }
     }
+    /* begonia: backlight lives under /sys/class/leds/lcd-backlight */
+    const char *led_names[] = { "lcd-backlight", "backlight", NULL };
+    for (int i = 0; led_names[i]; i++) {
+        char path[128];
+        snprintf(path, sizeof path, "/sys/class/leds/%s/brightness", led_names[i]);
+        int fd = open(path, O_WRONLY);
+        if (fd >= 0) {
+            if (write(fd, "255\n", 4) > 0) logmsg("fb: set leds brightness on %s", led_names[i]);
+            close(fd);
+        }
+        snprintf(path, sizeof path, "/sys/class/leds/%s/max_brightness", led_names[i]);
+        fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+            char buf[32]; int n = (int)read(fd, buf, sizeof buf - 1);
+            if (n > 0) { buf[n]=0; logmsg("fb: leds %s max_brightness=%s", led_names[i], buf); }
+            close(fd);
+        }
+    }
+    /* fb0 blank/power */
+    {
+        int fd = open("/sys/class/graphics/fb0/blank", O_WRONLY);
+        if (fd >= 0) { if (write(fd, "0\n", 2) > 0) logmsg("fb: wrote 0 to fb0/blank"); close(fd); }
+        fd = open("/sys/class/graphics/fb0/power/control", O_WRONLY);
+        if (fd >= 0) { if (write(fd, "on\n", 3) > 0) logmsg("fb: set fb0/power/control=on"); close(fd); }
+        fd = open("/sys/class/graphics/fb0/state", O_WRONLY);
+        if (fd >= 0) { if (write(fd, "0\n", 2) > 0) logmsg("fb: wrote 0 to fb0/state"); close(fd); }
+    }
     /* MediaTek-specific: try disp sysfs */
     const char *mtk_paths[] = {
         "/sys/kernel/mtk_disp", "/sys/class/graphics/fb0/state",
