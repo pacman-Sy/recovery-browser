@@ -142,24 +142,32 @@ static inline uint32_t pack(FB *fb, uint32_t c) {
 void fb_present(FB *fb) {
     if (!fb->map || !fb->px) return;
     ioctl(fb->fd, FBIOBLANK, FB_BLANK_UNBLANK);
-    if (fb->bpp == 32) {
-        for (int y = 0; y < fb->h; y++) {
-            uint32_t *dst = (uint32_t *)(fb->map + (size_t)y * fb->line);
-            const uint32_t *src = fb->px + (size_t)y * fb->w;
-            for (int x = 0; x < fb->w; x++) dst[x] = pack(fb, src[x]);
-        }
-    } else if (fb->bpp == 16) {
-        for (int y = 0; y < fb->h; y++) {
-            uint16_t *dst = (uint16_t *)(fb->map + (size_t)y * fb->line);
-            const uint32_t *src = fb->px + (size_t)y * fb->w;
-            for (int x = 0; x < fb->w; x++) {
-                uint32_t c = src[x];
-                uint32_t r = (c >> 19) & 0x1f, g = (c >> 10) & 0x3f, b = (c >> 3) & 0x1f;
-                dst[x] = (uint16_t)((r << 11) | (g << 5) | b);
+    /* number of framebuffers in video memory */
+    size_t one = (size_t)fb->line * (size_t)fb->h;
+    int nbuf = (one > 0 && fb->maplen >= one) ? (int)(fb->maplen / one) : 1;
+    if (nbuf < 1) nbuf = 1;
+    if (nbuf > 4) nbuf = 4;
+    for (int b = 0; b < nbuf; b++) {
+        size_t base = (size_t)b * one;
+        if (fb->bpp == 32) {
+            for (int y = 0; y < fb->h; y++) {
+                uint32_t *dst = (uint32_t *)(fb->map + base + (size_t)y * fb->line);
+                const uint32_t *src = fb->px + (size_t)y * fb->w;
+                for (int x = 0; x < fb->w; x++) dst[x] = pack(fb, src[x]);
+            }
+        } else if (fb->bpp == 16) {
+            for (int y = 0; y < fb->h; y++) {
+                uint16_t *dst = (uint16_t *)(fb->map + base + (size_t)y * fb->line);
+                const uint32_t *src = fb->px + (size_t)y * fb->w;
+                for (int x = 0; x < fb->w; x++) {
+                    uint32_t c = src[x];
+                    uint32_t r = (c >> 19) & 0x1f, g = (c >> 10) & 0x3f, bb = (c >> 3) & 0x1f;
+                    dst[x] = (uint16_t)((r << 11) | (g << 5) | bb);
+                }
             }
         }
     }
-    /* trigger a display refresh / pan */
+    /* trigger a display refresh / pan to buffer 0 */
     struct fb_var_screeninfo vi;
     if (ioctl(fb->fd, FBIOGET_VSCREENINFO, &vi) == 0) {
         vi.xoffset = 0; vi.yoffset = 0;
