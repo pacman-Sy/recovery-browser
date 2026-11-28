@@ -1,0 +1,99 @@
+#define _GNU_SOURCE
+#include "rb.h"
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <linux/fb.h>
+
+int fb_open(FB *fb) {
+    memset(fb, 0, sizeof *fb);
+    const char *paths[] = { "/dev/graphics/fb0", "/dev/fb0", "/dev/fb/0", NULL };
+    int fd = -1;
+    for (int i = 0; paths[i]; i++) {
+        fd = open(paths[i], O_RDWR);
+        if (fd >= 0) break;
+    }
+    if (fd < 0) return -1;
+
+    struct fb_var_screeninfo vi;
+    struct fb_fix_screeninfo fi;
+    if (ioctl(fd, FBIOGET_VSCREENINFO, &vi) < 0 ||
+        ioctl(fd, FBIOGET_FSCREENINFO, &fi) < 0) {
+        close(fd);
+        return -1;
+    }
+    fb->fd = fd;
+    fb->w = (int)vi.xres;
+    fb->h = (int)vi.yres;
+    fb->bpp = (int)vi.bits_per_pixel;
+    fb->line = (int)fi.line_length;
+    fb->ro = (int)vi.red.offset;
+    fb->go = (int)vi.green.offset;
+    fb->bo = (int)vi.blue.offset;
+    fb->maplen = fi.smem_len ? fi.smem_len : (size_t)fb->line * (size_t)fb->h;
+    fb->map = mmap(NULL, fb->maplen, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (fb->map == MAP_FAILED) {
+        close(fd);
+        fb->map = NULL;
+        return -1;
+    }
+    fb->px = xcalloc((size_t)fb->w * (size_t)fb->h, sizeof(uint32_t));
+    return 0;
+}
+
+void fb_close(FB *fb) {
+    if (fb->map && fb->map != MAP_FAILED) munmap(fb->map, fb->maplen);
+    if (fb->fd >= 0) close(fb->fd);
+    free(fb->px);
+    memset(fb, 0, sizeof *fb);
+    fb->fd = -1;
+}
+
+static inline uint32_t pack(FB *fb, uint32_t c) {
+    uint32_t r = (c >> 16) & 0xff, g = (c >> 8) & 0xff, b = c & 0xff;
+    return (r << fb->ro) | (g << fb->go) | (b << fb->bo);
+}
+
+void fb_present(FB *fb) {
+    if (!fb->map || !fb->px) return;
+    if (fb->bpp == 32) {
+        for (int y = 0; y < fb->h; y++) {
+            uint32_t *dst = (uint32_t *)(fb->map + (size_t)y * fb->line);
+            const uint32_t *src = fb->px + (size_t)y * fb->w;
+            for (int x = 0; x < fb->w; x++) dst[x] = pack(fb, src[x]);
+        }
+    } else if (fb->bpp == 16) {
+        for (int y = 0; y < fb->h; y++) {
+            uint16_t *dst = (uint16_t *)(fb->map + (size_t)y * fb->line);
+            const uint32_t *src = fb->px + (size_t)y * fb->w;
+            for (int x = 0; x < fb->w; x++) {
+                uint32_t c = src[x];
+                uint32_t r = (c >> 19) & 0x1f, g = (c >> 10) & 0x3f, b = (c >> 3) & 0x1f;
+                dst[x] = (uint16_t)((r << 11) | (g << 5) | b);
+            }
+        }
+    }
+}
+
+void fb_fill(FB *fb, int x, int y, int w, int h, uint32_t c) {
+    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
+    int x1 = x + w > fb->w ? fb->w : x + w;
+    int y1 = y + h > fb->h ? fb->h : y + h;
+    if (x1 <= x0 || y1 <= y0) return;
+    for (int yy = y0; yy < y1; yy++) {
+        uint32_t *row = fb->px + (size_t)yy * fb->w;
+        for (int xx = x0; xx < x1; xx++) row[xx] = c;
+    }
+}
+
+void fb_blend(FB *fb, int x, int y, uint32_t c, uint8_t a) {
+    if (x < 0 || y < 0 || x >= fb->w || y >= fb->h) return;
+    uint32_t *p = &fb->px[(size_t)y * fb->w + x];
+    uint32_t d = *p;
+    uint32_t ia = 255u - a;
+    uint32_t r = (((c >> 16) & 0xff) * a + ((d >> 16) & 0xff) * ia) / 255;
+    uint32_t g = (((c >> 8) & 0xff) * a + ((d >> 8) & 0xff) * ia) / 255;
+    uint32_t b = ((c & 0xff) * a + (d & 0xff) * ia) / 255;
+    *p = 0xff000000u | (r << 16) | (g << 8) | b;
+}

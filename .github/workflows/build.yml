@@ -1,0 +1,70 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+
+      - name: fetch toolchains
+        run: |
+          curl -fL -o /tmp/a.tgz https://musl.cc/aarch64-linux-musl-cross.tgz
+          tar xzf /tmp/a.tgz -C /tmp
+          curl -fL -o /tmp/b.tgz https://musl.cc/arm-linux-musleabihf-cross.tgz
+          tar xzf /tmp/b.tgz -C /tmp
+          echo "/tmp/aarch64-linux-musl-cross/bin" >> "$GITHUB_PATH"
+          echo "/tmp/arm-linux-musleabihf-cross/bin" >> "$GITHUB_PATH"
+
+      - name: fetch deps
+        run: |
+          mkdir -p third_party
+          [ -f third_party/stb_truetype.h ] || curl -fsSL -o third_party/stb_truetype.h https://raw.githubusercontent.com/nothings/stb/master/stb_truetype.h
+          [ -f third_party/stb_image.h ]    || curl -fsSL -o third_party/stb_image.h    https://raw.githubusercontent.com/nothings/stb/master/stb_image.h
+          [ -f third_party/cacert.pem ]      || curl -fsSL -o third_party/cacert.pem     https://curl.se/ca/cacert.pem
+          [ -d third_party/quickjs ] || { curl -fsSL -o third_party/qjs.tar.gz https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.10.1.tar.gz; tar xzf third_party/qjs.tar.gz -C third_party; mv third_party/quickjs-0.10.1 third_party/quickjs; }
+          [ -d third_party/mbedtls-3.6.2 ] || { curl -fsSL -o third_party/mbedtls.tar.bz2 https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.2/mbedtls-3.6.2.tar.bz2; tar xjf third_party/mbedtls.tar.bz2 -C third_party; }
+
+      - name: build arm64
+        run: |
+          make -C third_party/mbedtls-3.6.2 clean
+          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=aarch64-linux-musl-gcc AR=aarch64-linux-musl-ar CFLAGS="-O2 -fPIC"
+          CROSS=aarch64-linux-musl- ./build.sh --abi arm64-v8a
+
+      - name: build armv7
+        run: |
+          make -C third_party/mbedtls-3.6.2 clean
+          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=arm-linux-musleabihf-gcc AR=arm-linux-musleabihf-ar CFLAGS="-O2 -fPIC"
+          CROSS=arm-linux-musleabihf- ./build.sh --abi armeabi-v7a
+
+      - name: pack flashable zip
+        run: sh tools/pack_zip.sh arm64-v8a armeabi-v7a
+
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: rbrowse-recovery
+          path: |
+            build/arm64-v8a/rbrowse
+            build/armeabi-v7a/rbrowse
+            build/rbrowse-recovery.zip
+
+      - name: release (on tag)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/rbrowse-recovery.zip
+          generate_release_notes: true
+EOF
+echo written
