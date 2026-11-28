@@ -38,13 +38,13 @@ jobs:
       - name: build arm64
         run: |
           make -C third_party/mbedtls-3.6.2 clean
-          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar CFLAGS="-O2 -fPIC"
+          make -C third_party/mbedtls-3.6.2 -j1 lib CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar CFLAGS="-O2 -fPIC"
           CROSS=aarch64-linux-gnu- ./build.sh --abi arm64-v8a
 
       - name: build armv7
         run: |
           make -C third_party/mbedtls-3.6.2 clean
-          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=arm-linux-gnueabihf-gcc AR=arm-linux-gnueabihf-ar CFLAGS="-O2 -fPIC"
+          make -C third_party/mbedtls-3.6.2 -j1 lib CC=arm-linux-gnueabihf-gcc AR=arm-linux-gnueabihf-ar CFLAGS="-O2 -fPIC"
           CROSS=arm-linux-gnueabihf- ./build.sh --abi armeabi-v7a
 
       - name: pack flashable zip

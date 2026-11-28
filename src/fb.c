@@ -43,6 +43,9 @@ int fb_open(FB *fb) {
         fb->map = NULL;
         return -1;
     }
+    logmsg("fb: %dx%d bpp=%d line=%d xoff=%d yoff=%d vsync=%d smem=%zu maplen=%zu ro=%d go=%d bo=%d",
+           fb->w, fb->h, fb->bpp, fb->line, (int)vi.xoffset, (int)vi.yoffset,
+           (int)vi.vmode, fi.smem_len, fb->maplen, fb->ro, fb->go, fb->bo);
     fb->px = xcalloc((size_t)fb->w * (size_t)fb->h, sizeof(uint32_t));
     /* best-effort: unblank, disable cursor blink, keep backlight on */
     int bf = open("/sys/class/graphics/fb0/blank", O_WRONLY);

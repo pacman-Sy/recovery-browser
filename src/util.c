@@ -40,12 +40,28 @@ void die(const char *fmt, ...) {
     va_end(ap);
     exit(1);
 }
+static FILE *logfp = NULL;
 void logmsg(const char *fmt, ...) {
+    if (!logfp) {
+        logfp = fopen("/tmp/rbrowse.log", "a");
+        if (!logfp) logfp = fopen("/sdcard/rbrowse.log", "a");
+        if (!logfp) logfp = fopen("/data/rbrowse.log", "a");
+    }
     va_list ap;
     va_start(ap, fmt);
     fputs("rbrowse: ", stderr);
     vfprintf(stderr, fmt, ap);
     fputc('\n', stderr);
+    fflush(stderr);
+    if (logfp) {
+        fputs("rbrowse: ", logfp);
+        va_list ap2;
+        va_copy(ap2, ap);
+        vfprintf(logfp, fmt, ap2);
+        va_end(ap2);
+        fputc('\n', logfp);
+        fflush(logfp);
+    }
     va_end(ap);
 }
 
