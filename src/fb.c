@@ -123,6 +123,16 @@ int fb_open(FB *fb) {
     }
     int cbb = open("/sys/class/graphics/fbcon/blank", O_WRONLY);
     if (cbb >= 0) { write(cbb, "0\n", 2); close(cbb); }
+    /* try pan via sysfs */
+    {
+        int fd = open("/sys/class/graphics/fb0/pan", O_WRONLY);
+        if (fd >= 0) {
+            char buf[32];
+            int n = snprintf(buf, sizeof buf, "0 0\n");
+            if (write(fd, buf, (size_t)n) > 0) logmsg("fb: wrote '0 0' to fb0/pan");
+            close(fd);
+        }
+    }
     return 0;
 }
 
@@ -140,6 +150,7 @@ static inline uint32_t pack(FB *fb, uint32_t c) {
 }
 
 void fb_present(FB *fb) {
+    logmsg("fb: present called map=%p px=%p", (void*)fb->map, (void*)fb->px);
     if (!fb->map || !fb->px) return;
     ioctl(fb->fd, FBIOBLANK, FB_BLANK_UNBLANK);
     /* number of framebuffers in video memory */
@@ -167,11 +178,22 @@ void fb_present(FB *fb) {
             }
         }
     }
-    /* trigger a display refresh / pan to buffer 0 */
+    /* wait for vsync then pan */
+    int vs = 0;
+    ioctl(fb->fd, FBIO_WAITFORVSYNC, &vs);
     struct fb_var_screeninfo vi;
     if (ioctl(fb->fd, FBIOGET_VSCREENINFO, &vi) == 0) {
+        int oldy = vi.yoffset;
         vi.xoffset = 0; vi.yoffset = 0;
-        ioctl(fb->fd, FBIOPAN_DISPLAY, &vi);
+        int pr = ioctl(fb->fd, FBIOPAN_DISPLAY, &vi);
+        logmsg("fb: present nbuf=%d yoff_before=%d pan_result=%d vsync=%d", nbuf, oldy, pr, vs);
+        /* sysfs pan fallback */
+        int pfd = open("/sys/class/graphics/fb0/pan", O_WRONLY);
+        if (pfd >= 0) {
+            char buf[32]; int n = snprintf(buf, sizeof buf, "0 0\n");
+            write(pfd, buf, (size_t)n);
+            close(pfd);
+        }
     }
 }
 
