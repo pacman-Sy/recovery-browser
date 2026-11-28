@@ -300,7 +300,7 @@ static void redraw(void) {
     draw_text(btn + btn / 4, (g_bar_h - font_line_h(px)) / 2, ">", px, rgb(30, 30, 30));
     draw_text(2 * btn + btn / 4, (g_bar_h - font_line_h(px)) / 2, "R", px, rgb(30, 30, 30));
     int ax = 3 * btn + 6;
-    int aw = g_fb.w - ax - btn - 6;
+    int aw = g_fb.w - ax - 2 * btn - 6;
     if (aw > 20) {
         fb_fill(&g_fb, ax, 6, aw, g_bar_h - 12, rgb(255, 255, 255));
         if (g_focus) {
@@ -310,8 +310,10 @@ static void redraw(void) {
         char shown[4096];
         snprintf(shown, sizeof shown, "%s", g_addr);
         draw_text_clip(ax + 8, (g_bar_h - font_line_h(px)) / 2, aw - 16, shown, px, rgb(30, 30, 30));
-        int gox = g_fb.w - btn + btn / 4;
-        draw_text(gox, (g_bar_h - font_line_h(px)) / 2, "Go", px, rgb(20, 90, 200));
+        int gox = g_fb.w - 2 * btn + btn / 4;
+        draw_text(gox, (g_bar_h - font_line_h(px)) / 2, "Kb", px, rgb(20, 90, 200));
+        int gox2 = g_fb.w - btn + btn / 4;
+        draw_text(gox2, (g_bar_h - font_line_h(px)) / 2, "Go", px, rgb(20, 90, 200));
     }
 
     /* status */
@@ -381,6 +383,7 @@ static void handle_tap(int x, int y) {
         if (x < btn) { go_back(); return; }
         if (x < 2 * btn) { go_fwd(); return; }
         if (x < 3 * btn) { navigate(g_url, 0); return; }
+        if (x >= g_fb.w - 2 * btn && x < g_fb.w - btn) { g_kb = !g_kb; g_focus = g_kb; redraw(); return; }
         if (x >= g_fb.w - btn) { g_kb = 0; g_focus = 0; navigate(g_addr, 1); return; }
         g_focus = 1;
         g_kb = 1;
@@ -466,7 +469,7 @@ int ui_main(const char *start_url) {
     while (g_running) {
         Event ev;
         long now = (long)time(NULL) * 1000;
-        if (now - last_present > 400) { redraw(); last_present = now; }
+        if (now - last_present > 200) { redraw(); last_present = now; }
         if (g_has_pending) {
             g_has_pending = 0;
             navigate(g_pending, 1);

@@ -49,7 +49,23 @@ int fb_open(FB *fb) {
     if (bf >= 0) { write(bf, "0\n", 2); close(bf); }
     int cb = open("/sys/class/graphics/fbcon/cursor_blink", O_WRONLY);
     if (cb >= 0) { write(cb, "0\n", 2); close(cb); }
-    /* disable fb blanking via VESA powerdown: write 0 to dpms */
+    /* keep the display awake via wake lock (Android recovery) */
+    int wl = open("/sys/power/wake_lock", O_WRONLY);
+    if (wl >= 0) { write(wl, "rbrowse\n", 8); close(wl); }
+    /* backlight on */
+    for (int i = 0; i < 8; i++) {
+        char path[128];
+        snprintf(path, sizeof path, "/sys/class/backlight/backlight%d/brightness", i);
+        int fd = open(path, O_WRONLY);
+        if (fd >= 0) { write(fd, "255\n", 4); close(fd); }
+        snprintf(path, sizeof path, "/sys/class/backlight/backlight%d/bl_power", i);
+        fd = open(path, O_WRONLY);
+        if (fd >= 0) { write(fd, "0\n", 2); close(fd); }
+    }
+    /* generic backlight glob */
+    /* disable console blanking */
+    int cbb = open("/sys/class/graphics/fbcon/blank", O_WRONLY);
+    if (cbb >= 0) { write(cbb, "0\n", 2); close(cbb); }
     return 0;
 }
 
@@ -84,6 +100,12 @@ void fb_present(FB *fb) {
                 dst[x] = (uint16_t)((r << 11) | (g << 5) | b);
             }
         }
+    }
+    /* trigger a display refresh / pan */
+    struct fb_var_screeninfo vi;
+    if (ioctl(fb->fd, FBIOGET_VSCREENINFO, &vi) == 0) {
+        vi.xoffset = 0; vi.yoffset = 0;
+        ioctl(fb->fd, FBIOPAN_DISPLAY, &vi);
     }
 }
 
