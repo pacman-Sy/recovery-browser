@@ -53,7 +53,7 @@ jobs:
 
       - name: upload to gofile
         run: |
-          SERVER=$(curl -fsSL https://api.gofile.io/servers | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['servers'][0]['server'])")
+          SERVER=$(curl -fsSL https://api.gofile.io/servers | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['servers'][0]['name'])")
           echo "gofile server: $SERVER"
           RESP=$(curl -fsSL -X POST "https://${SERVER}.gofile.io/contents/uploadfile" -F "file=@build/rbrowse-recovery.zip")
           echo "$RESP"
