@@ -18,26 +18,12 @@ jobs:
       - name: checkout
         uses: actions/checkout@v4
 
-      - name: cache musl toolchains
-        id: cache-tc
-        uses: actions/cache@v4
-        with:
-          path: /tmp/tc
-          key: musl-tc-aarch64-armhf-v1
-
-      - name: fetch toolchains
-        if: steps.cache-tc.outputs.cache-hit != 'true'
+      - name: install cross toolchains
         run: |
-          mkdir -p /tmp/tc
-          curl -fL -o /tmp/tc/a.tgz https://musl.cc/aarch64-linux-musl-cross.tgz
-          tar xzf /tmp/tc/a.tgz -C /tmp/tc
-          curl -fL -o /tmp/tc/b.tgz https://musl.cc/arm-linux-musleabihf-cross.tgz
-          tar xzf /tmp/tc/b.tgz -C /tmp/tc
-
-      - name: put toolchains on PATH
-        run: |
-          echo "/tmp/tc/aarch64-linux-musl-cross/bin" >> "$GITHUB_PATH"
-          echo "/tmp/tc/arm-linux-musleabihf-cross/bin" >> "$GITHUB_PATH"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf \
+            libc6-dev-arm64-cross libc6-dev-armhf-cross
 
       - name: fetch deps
         run: |
@@ -51,14 +37,14 @@ jobs:
       - name: build arm64
         run: |
           make -C third_party/mbedtls-3.6.2 clean
-          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=aarch64-linux-musl-gcc AR=aarch64-linux-musl-ar CFLAGS="-O2 -fPIC"
-          CROSS=aarch64-linux-musl- ./build.sh --abi arm64-v8a
+          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar CFLAGS="-O2 -fPIC"
+          CROSS=aarch64-linux-gnu- ./build.sh --abi arm64-v8a
 
       - name: build armv7
         run: |
           make -C third_party/mbedtls-3.6.2 clean
-          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=arm-linux-musleabihf-gcc AR=arm-linux-musleabihf-ar CFLAGS="-O2 -fPIC"
-          CROSS=arm-linux-musleabihf- ./build.sh --abi armeabi-v7a
+          make -C third_party/mbedtls-3.6.2 -j"$(nproc)" lib CC=arm-linux-gnueabihf-gcc AR=arm-linux-gnueabihf-ar CFLAGS="-O2 -fPIC"
+          CROSS=arm-linux-gnueabihf- ./build.sh --abi armeabi-v7a
 
       - name: pack flashable zip
         run: sh tools/pack_zip.sh arm64-v8a armeabi-v7a
