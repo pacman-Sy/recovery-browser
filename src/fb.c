@@ -52,21 +52,36 @@ int fb_open(FB *fb) {
     if (bf >= 0) { write(bf, "0\n", 2); close(bf); }
     int cb = open("/sys/class/graphics/fbcon/cursor_blink", O_WRONLY);
     if (cb >= 0) { write(cb, "0\n", 2); close(cb); }
-    /* keep the display awake via wake lock (Android recovery) */
     int wl = open("/sys/power/wake_lock", O_WRONLY);
     if (wl >= 0) { write(wl, "rbrowse\n", 8); close(wl); }
-    /* backlight on */
-    for (int i = 0; i < 8; i++) {
+    /* backlight: try common names */
+    const char *bl_names[] = { "backlight", "panel", "lcd-backlight", "mtk", "s6e3fa3", NULL };
+    for (int i = 0; bl_names[i]; i++) {
         char path[128];
-        snprintf(path, sizeof path, "/sys/class/backlight/backlight%d/brightness", i);
+        snprintf(path, sizeof path, "/sys/class/backlight/%s/brightness", bl_names[i]);
         int fd = open(path, O_WRONLY);
-        if (fd >= 0) { write(fd, "255\n", 4); close(fd); }
-        snprintf(path, sizeof path, "/sys/class/backlight/backlight%d/bl_power", i);
+        if (fd >= 0) { write(fd, "255\n", 4); close(fd); logmsg("fb: set brightness on %s", bl_names[i]); }
+        snprintf(path, sizeof path, "/sys/class/backlight/%s/bl_power", bl_names[i]);
         fd = open(path, O_WRONLY);
         if (fd >= 0) { write(fd, "0\n", 2); close(fd); }
+        snprintf(path, sizeof path, "/sys/class/backlight/%s/max_brightness", bl_names[i]);
+        fd = open(path, O_RDONLY);
+        if (fd >= 0) {
+            char buf[32]; int n = (int)read(fd, buf, sizeof buf - 1);
+            if (n > 0) { buf[n]=0; logmsg("fb: backlight %s max_brightness=%s", bl_names[i], buf); }
+            close(fd);
+        }
     }
-    /* generic backlight glob */
-    /* disable console blanking */
+    /* MediaTek-specific: try disp sysfs */
+    const char *mtk_paths[] = {
+        "/sys/kernel/mtk_disp", "/sys/class/graphics/fb0/state",
+        "/sys/devices/virtual/graphics/fbcon/blank",
+        NULL
+    };
+    for (int i = 0; mtk_paths[i]; i++) {
+        int fd = open(mtk_paths[i], O_WRONLY);
+        if (fd >= 0) { write(fd, "0\n", 2); close(fd); logmsg("fb: wrote 0 to %s", mtk_paths[i]); }
+    }
     int cbb = open("/sys/class/graphics/fbcon/blank", O_WRONLY);
     if (cbb >= 0) { write(cbb, "0\n", 2); close(cbb); }
     return 0;
@@ -87,6 +102,7 @@ static inline uint32_t pack(FB *fb, uint32_t c) {
 
 void fb_present(FB *fb) {
     if (!fb->map || !fb->px) return;
+    ioctl(fb->fd, FBIOBLANK, FB_BLANK_UNBLANK);
     if (fb->bpp == 32) {
         for (int y = 0; y < fb->h; y++) {
             uint32_t *dst = (uint32_t *)(fb->map + (size_t)y * fb->line);

@@ -469,7 +469,7 @@ int ui_main(const char *start_url) {
     while (g_running) {
         Event ev;
         long now = (long)time(NULL) * 1000;
-        if (now - last_present > 200) { redraw(); last_present = now; }
+        if (now - last_present > 100) { redraw(); last_present = now; }
         if (g_has_pending) {
             g_has_pending = 0;
             navigate(g_pending, 1);
